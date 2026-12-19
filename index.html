@@ -1482,8 +1482,8 @@ function initKakaoMap(){
     return { tCO2: r.value * 1000, type: r.type, year: GHG_TARGETS.year };
   }
 
-  // 기존보다 한 단계 넓은 축척에서도 건물 점을 표시한다.
-  const DISTRICT_MODE_THRESHOLD_KM = 8;
+  // 화면 폭이 약 한 단계 더 좁아졌을 때(더 확대했을 때) 건물 점을 표시한다.
+  const DISTRICT_MODE_THRESHOLD_KM = 4;
 
   function renderDistrictLabel(){
     if (!currentRegion) return;

@@ -119,8 +119,8 @@ test('single-month chart uses a compact minimum coordinate width',()=>{
   assert.match(html,/#tMap #usageTable \{ font-size:13px!important/);
 });
 
-test('map follows the viewport district and shows dots one zoom step earlier',()=>{
-  assert.match(html,/const DISTRICT_MODE_THRESHOLD_KM = 8/);
+test('map follows the viewport district and shows dots at a closer zoom',()=>{
+  assert.match(html,/const DISTRICT_MODE_THRESHOLD_KM = 4/);
   assert.match(html,/distance:haversineKm\(center\.getLat\(\),center\.getLng\(\),info\.lat,info\.lng\)/);
   assert.match(html,/loadRegion\(nearest\.name,\{preserveView:true\}\)/);
   assert.match(html,/async function loadRegion\(name,\{preserveView=false\}=\{\}\)/);
