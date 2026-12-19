@@ -4,6 +4,16 @@ import { readFileSync } from 'node:fs';
 
 // Dynamic import lets the missing implementation fail inside an executed test.
 const load = () => import('./energy-map.mjs');
+test('충청 업로드 사용량은 시군구와 지번을 정확히 대조하고 두 달을 보존한다',async()=>{
+  const {applyUploadedMonthlyUsage}=await load();
+  const b=[{sigunguCd:'43111',bjdongCd:'10100',platGbCd:'0',bun:'0001',ji:'0000'}, {sigunguCd:'43112',bjdongCd:'10100',platGbCd:'0',bun:'0001',ji:'0000'}];
+  const payload={months:['202605','202606'],rows:[['43111','10100','0','0001','0000',0,null,120,3]]};
+  applyUploadedMonthlyUsage(b,payload,'202606');
+  assert.equal(b[0].elec,120); assert.equal(b[0].gas,3);
+  assert.equal(b[0].history[0].elec,0); assert.equal(b[0].history[0].gas,null);
+  assert.equal(b[1].elec,null); assert.equal(b[1].energyStatus,'no-data');
+  assert.throws(()=>applyUploadedMonthlyUsage(b,{months:['202606'],rows:[]},'202606'),/형식/);
+});
 const feature = (id='1130510300101920058009155', lng=127.02) => ({
   properties:{bd_mgt_sn:id, sido:'서울특별시', sigungu:'강북구', rd_nm:'도봉로87길', buld_no:'26-11'},
   geometry:{type:'MultiPolygon',coordinates:[[[[lng,37.63],[lng+.001,37.63],[lng+.001,37.631],[lng,37.63]]]]}
