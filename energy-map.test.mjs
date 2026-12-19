@@ -201,3 +201,14 @@ test('Yongin map joins June usage and uploaded building data across all three di
   assert.ok(rows.every(r=>r.lat>37.05 && r.lat<37.40 && r.lng>127.00 && r.lng<127.45));
   assert.ok(rows.every(r=>r.elec!=null || r.gas!=null));
 });
+test('new Gyeonggi city datasets retain unique parcels and both month slots',()=>{
+  const coverage=JSON.parse(readFileSync(new URL('./data/energy/gyeonggi-june-coverage.json',import.meta.url),'utf8'));
+  assert.equal(Object.keys(coverage).length,28);
+  for(const [code,summary] of Object.entries(coverage)){
+    const rows=JSON.parse(readFileSync(new URL(`./data/energy/${code}.json`,import.meta.url),'utf8'));
+    assert.equal(rows.length,summary.mapped);
+    assert.equal(summary.source,summary.mapped+summary.unmapped);
+    assert.equal(new Set(rows.map(r=>[r.sigunguCd,r.bjdongCd,r.platGbCd,r.bun,r.ji].join('|'))).size,rows.length);
+    assert.ok(rows.every(r=>r.ym==='202606' && r.history?.[0]?.ym==='202605' && (r.elec!=null || r.gas!=null) && Number.isFinite(r.lat) && Number.isFinite(r.lng)));
+  }
+});
