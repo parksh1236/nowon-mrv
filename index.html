@@ -1199,7 +1199,7 @@ const ENERGY_USAGE_REGIONS = {
 };
 
 let energyMapModule;
-function getEnergyMapTools(){ return energyMapModule ||= import('./energy-map.mjs'); }
+function getEnergyMapTools(){ return energyMapModule ||= import('./energy-map.mjs?v=202612-chungcheong'); }
 let usageDetailsModule;
 function getUsageDetailsTools(){ return usageDetailsModule ||= import('./usage-details.mjs'); }
 let buildingPageSequence=0;

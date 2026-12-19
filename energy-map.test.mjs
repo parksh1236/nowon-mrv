@@ -174,7 +174,7 @@ test('main page wires visible-area loading and does not claim full building cove
   const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
   assert.ok(html.includes('id="mapLoadBuildings"'));
   assert.ok(html.includes('id="mapEnergyCoverage"'));
-  assert.ok(html.includes("import('./energy-map.mjs')"));
+  assert.ok(html.includes("import('./energy-map.mjs?v=202612-chungcheong')"));
 });
 test('map layout places legend over the map and exposes a closable detail panel',()=>{
   const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
