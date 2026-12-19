@@ -148,7 +148,6 @@
   #tMap .maplayout > .mapside:not(.mapinfo-side) { position:absolute; z-index:3; top:12px; left:12px; width:268px; max-height:calc(100% - 24px); overflow:auto; gap:8px; }
   #tMap .mapmain { position:relative; width:100%; }
   #tMap #kakaoMap { height:calc(100vh - 145px); min-height:520px; border-radius:0; }
-  #tMap #mapLiveControls { display:none !important; }
   #tMap #mapLegendBox { position:absolute; z-index:2; right:58px; bottom:16px; background:rgba(255,255,255,.96); padding:9px 12px; }
   #tMap .mapinfo-side { position:absolute; z-index:4; right:12px; top:12px; width:min(340px,calc(100% - 24px)); max-height:calc(100% - 24px); overflow:auto; padding:14px; border-radius:8px; background:white; box-shadow:0 3px 18px #0004; }
   #tMap .mapinfo-side[hidden] { display:none; }
@@ -195,12 +194,12 @@
           <select id="mapRegionSelect"><option value="">시·도를 먼저 선택하세요</option></select>
         </div>
         <div class="sidebox" id="mapLiveControls" style="display:none">
-          <div class="sidebox-title">현재 화면 전기 API 조회</div>
-          <label for="mapEnergyMonth">조회 월 (공개 지연 가능)</label>
+          <div class="sidebox-title">현재 화면 건물·사용량 조회</div>
+          <label for="mapEnergyMonth">기준 월</label>
           <select id="mapEnergyMonth" style="margin:6px 0 10px"></select>
           <button id="mapLoadBuildings" type="button" style="padding:8px;margin-bottom:6px">현재 화면 조회 / 다시 조회</button>
           <button id="mapNextBuildings" type="button" style="padding:8px" disabled>다음 50개 불러오기</button>
-          <div class="dnote">지도 확대·이동 후 현재 화면을 조회하세요. 건물 위치는 VWorld, 전기 사용량은 공공데이터포털 실측 응답입니다. 같은 필지의 여러 동은 1개 점으로 표시합니다.</div>
+          <div class="dnote">지도 확대·이동 후 현재 화면을 조회하세요. 건물 위치는 브이월드, 전기·가스는 업로드 자료입니다. 같은 필지의 여러 동은 한 점으로 표시됩니다.</div>
         </div>
         <div class="sidebox" id="mapStatBox" style="display:none">
           <div class="sidebox-title">온실가스 배출량 총액</div>
@@ -872,6 +871,11 @@ async function loadRegionCenters(){
     const res = await fetch('data/region_centers.json');
     REGION_CENTERS = await res.json();
   } catch(e){ REGION_CENTERS = {}; }
+  try {
+    const extra = await fetch('data/energy/chungcheong/regions.json');
+    if (!extra.ok) throw new Error('충청권 지역 목록 로드 실패');
+    Object.assign(REGION_CENTERS,await extra.json());
+  } catch(e){ console.warn('충청권 지역 목록을 불러오지 못했습니다.',e); }
   return REGION_CENTERS;
 }
 
@@ -1344,7 +1348,7 @@ function initKakaoMap(){
   const monthSelect=document.getElementById('mapEnergyMonth');
   const loadBuildingsButton=document.getElementById('mapLoadBuildings');
   const nextBuildingsButton=document.getElementById('mapNextBuildings');
-  recentYearMonths(18).forEach(ym=>{
+  ['202605','202606'].forEach(ym=>{
     const option=document.createElement('option');
     option.value=ym; option.textContent=`${ym.slice(0,4)}년 ${ym.slice(4)}월`;
     monthSelect.appendChild(option);
@@ -1377,7 +1381,7 @@ function initKakaoMap(){
     try {
       const tools=await getEnergyMapTools();
       if (!isCurrent()) return;
-      const codes=tools.LIVE_REGIONS[name];
+      const codes=currentRegion.center.lookup ? [currentRegion.center.sigunguCd] : tools.LIVE_REGIONS[name];
       if (!codes) throw new Error('이 지역은 현재 화면 조회를 지원하지 않습니다.');
       const bounds=mapBoundsArray(), month=monthSelect.value;
       if (next && (!liveBatch || liveBatch.view!==bounds.join(',') || liveBatch.month!==month)) throw new Error('지도나 조회 월이 바뀌었습니다. 현재 화면 조회를 다시 눌러 주세요.');
@@ -1404,16 +1408,19 @@ function initKakaoMap(){
         if (statNote) statNote.textContent='건물 지도는 아래 현재 화면 조회 범위의 필지별 전기·가스 자료입니다. 지역 전체 배출량·건물 전수자료와 다릅니다.';
       };
       progress(); updateUsageSummary(); updateDisplayMode();
-      const storedUsage=await loadEnergyUsage(codes[0]);
+      let storedUsage;
+      if(currentRegion.center.lookup){
+        const file=currentRegion.center.lookup;
+        if(!energyUsageCache.has(file)) energyUsageCache.set(file,fetch(file,{cache:'no-cache'}).then(r=>{if(!r.ok) throw new Error('업로드 사용량 파일을 불러오지 못했습니다.');return r.json();}).catch(e=>{energyUsageCache.delete(file);throw e;}));
+        storedUsage=await energyUsageCache.get(file);
+      } else storedUsage=await loadEnergyUsage(codes[0]);
       if (!isCurrent()) return;
       if (storedUsage) {
         status.textContent=`${name} — ${month.slice(0,4)}.${month.slice(4)} 전기·가스 사용량 연결 중…`;
-        tools.applyUsageLookup(converted.buildings,storedUsage,codes[0]);
+        if(currentRegion.center.lookup) tools.applyUploadedMonthlyUsage(converted.buildings,storedUsage,month);
+        else tools.applyUsageLookup(converted.buildings,storedUsage,codes[0]);
       } else {
-        status.textContent=`${name} — ${month.slice(0,4)}.${month.slice(4)} 전기 사용량 조회 중…`;
-        await tools.hydrateElectricity(converted.buildings,
-          b=>fetchBeUsage('getBeElctyUsgInfo',b.sigunguCd,b.bjdongCd,b.bun,b.ji,month,b.platGbCd),
-          {isCurrent,onProgress:progress,concurrency:3});
+        throw new Error('업로드된 전기·가스 사용량 자료가 없습니다.');
       }
       if (!isCurrent()) return;
       progress(); updateUsageSummary(); updateDisplayMode();
@@ -1531,6 +1538,7 @@ function initKakaoMap(){
     if (!REGION_CENTERS) return;
     const center=kakaoMap.getCenter();
     const nearest=Object.entries(REGION_CENTERS)
+      .filter(([,info])=>Number.isFinite(info.lat) && Number.isFinite(info.lng))
       .map(([name,info])=>({name,info,distance:haversineKm(center.getLat(),center.getLng(),info.lat,info.lng)}))
       .sort((a,b)=>a.distance-b.distance)[0];
     if (!nearest || nearest.distance>35 || currentRegion?.name===nearest.name) return;
@@ -1561,6 +1569,16 @@ function initKakaoMap(){
       status.textContent = '지역을 선택하거나 주소를 검색해 보세요.';
       return;
     }
+    if(center.lookup && !Number.isFinite(center.lat)){
+      status.textContent=`${name} 위치 검색 중…`;
+      try {
+        const results=await lookupParcelAddress(center.province==='세종특별자치시' ? center.province : center.province+' '+name);
+        if(generation!==liveGeneration) return;
+        const loc=results.find(r=>Number.isFinite(Number(r.y)) && Number.isFinite(Number(r.x)));
+        if(!loc) throw new Error('해당 지역의 위치를 찾지 못했습니다. 주소 검색을 확인해 주세요.');
+        center.lat=Number(loc.y); center.lng=Number(loc.x);
+      } catch(e){if(generation===liveGeneration) status.textContent=e.message; return;}
+    }
     currentRegion = { name, center };
     status.textContent = `${name} 자료 불러오는 중…`;
     await loadGhgTargets();
@@ -1569,8 +1587,8 @@ function initKakaoMap(){
     try { tools=await getEnergyMapTools(); }
     catch(e){ status.textContent='건물 조회 모듈을 불러오지 못했습니다. 새로고침해 주세요.'; return; }
     if (generation!==liveGeneration) return;
-    const supportsLive=false;
-    liveControls.style.display='none';
+    const supportsLive=Boolean(center.lookup);
+    liveControls.style.display=supportsLive?'block':'none';
 
     const buildingConfig=ENERGY_MAP_REGIONS[center.sigunguCd];
     const buildingFile=buildingConfig && buildingConfig.file;
@@ -1640,7 +1658,7 @@ function initKakaoMap(){
       displayMode = null; // 강제 재계산
       updateDisplayMode();
       status.textContent = `${name} — 지도 중심 지역을 자동 표시합니다. 화면 폭 ${DISTRICT_MODE_THRESHOLD_KM}km 미만이면 건물별 점이 표시됩니다.`;
-      if (supportsLive && !buildingFile) loadLiveBuildings();
+      if (supportsLive && !buildingFile) coverage.textContent='지도를 원하는 위치로 이동한 뒤 현재 화면 조회를 눌러주세요.';
     }, 80);
   }
 

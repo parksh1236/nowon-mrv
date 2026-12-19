@@ -12,7 +12,20 @@ test('충청 업로드 사용량은 시군구와 지번을 정확히 대조하�
   assert.equal(b[0].elec,120); assert.equal(b[0].gas,3);
   assert.equal(b[0].history[0].elec,0); assert.equal(b[0].history[0].gas,null);
   assert.equal(b[1].elec,null); assert.equal(b[1].energyStatus,'no-data');
+  applyUploadedMonthlyUsage(b,payload,'202605');
+  assert.equal(b[0].elec,0); assert.equal(b[0].gas,null); assert.equal(b[0].history[0].elec,120);
   assert.throws(()=>applyUploadedMonthlyUsage(b,{months:['202606'],rows:[]},'202606'),/형식/);
+});
+test('충청·세종 지역 목록과 월별 원본은 지역코드 및 지번이 유일하다',()=>{
+  const regions=JSON.parse(readFileSync(new URL('./data/energy/chungcheong/regions.json',import.meta.url),'utf8'));
+  assert.equal(Object.keys(regions).length,31);
+  for(const r of Object.values(regions)){
+    const file=JSON.parse(readFileSync(new URL('./'+r.lookup,import.meta.url),'utf8'));
+    assert.deepEqual(file.months,['202605','202606']);
+    assert.ok(file.rows.length>0);
+    assert.ok(file.rows.every(row=>row.length===9 && row[0]===r.sigunguCd));
+    assert.equal(new Set(file.rows.map(row=>row.slice(0,5).join('|'))).size,file.rows.length);
+  }
 });
 const feature = (id='1130510300101920058009155', lng=127.02) => ({
   properties:{bd_mgt_sn:id, sido:'서울특별시', sigungu:'강북구', rd_nm:'도봉로87길', buld_no:'26-11'},
@@ -165,7 +178,7 @@ test('main page wires visible-area loading and does not claim full building cove
 });
 test('map layout places legend over the map and exposes a closable detail panel',()=>{
   const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
-  assert.ok(html.includes('#tMap #mapLiveControls { display:none !important; }'));
+  assert.ok(!html.includes('#tMap #mapLiveControls { display:none !important; }'));
   assert.ok(html.indexOf('id="kakaoMap"') < html.indexOf('id="mapLegendBox"'));
   assert.ok(html.includes('id="mapInfoPanel" hidden'));
   assert.ok(html.includes("document.getElementById('mapInfoPanel').hidden=!on"));

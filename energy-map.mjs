@@ -106,6 +106,19 @@ export function applyUsageLookup(buildings, payload, expectedSigunguCd) {
   return buildings;
 }
 
+export function applyUploadedMonthlyUsage(buildings,payload,month) {
+  if (!payload || JSON.stringify(payload.months)!==JSON.stringify(['202605','202606']) || !Array.isArray(payload.rows) || !payload.months.includes(month)) throw new Error('업로드 사용량 자료 형식 오류');
+  const lookup=new Map(payload.rows.filter(r=>Array.isArray(r)&&r.length===9).map(r=>[r.slice(0,5).join('|'),r]));
+  const current=month==='202605'?5:7, other=month==='202605'?7:5, otherMonth=month==='202605'?'202606':'202605';
+  for(const b of buildings){
+    const r=lookup.get([b.sigunguCd,b.bjdongCd,b.platGbCd,b.bun,b.ji].join('|'));
+    b.ym=month; b.elec=r?.[current]??null; b.gas=r?.[current+1]??null;
+    b.history=[{ym:otherMonth,elec:r?.[other]??null,gas:r?.[other+1]??null}];
+    b.energyStatus=b.elec==null?'no-data':'available'; b.gasStatus=b.gas==null?'no-data':'available';
+  }
+  return buildings;
+}
+
 export function coverageText({total,loaded,buildings,month,duplicates=0,rejected=0,outside=0}) {
   const count=s=>buildings.filter(b=>b.energyStatus===s).length;
   const gasCount=s=>buildings.filter(b=>b.gasStatus===s).length;
